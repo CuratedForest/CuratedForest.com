@@ -253,8 +253,8 @@ Evaluation is **per-entity, not aggregate**: a `Screen` feature resolved to 3 fo
 | `Media Pause` | `media_player` (most-recently-active) | `media_player.media_pause` | `media_player.media_play_pause` |
 | `Media Next` | `media_player` (most-recently-active) | `media_player.media_next_track` | Error Mode (toggle invalid) |
 | `Media Previous` | `media_player` (most-recently-active) | `media_player.media_previous_track` | Error Mode |
-| `Media Seek Back` | `media_player` (most-recently-active) | `media_player.media_seek` `seek_position: max(current − 30s, 0)` — **silently falls back to `media_player.media_previous_track`** when the target's `supported_features` doesn't have the `SUPPORT_SEEK` bit (1024) set | Error Mode |
-| `Media Seek Forward` | `media_player` (most-recently-active) | `media_player.media_seek` `seek_position: current + 30s` — **silently falls back to `media_player.media_next_track`** when the target lacks `SUPPORT_SEEK` (1024) | Error Mode |
+| `Media Seek Back` | `media_player` (most-recently-active) | `media_player.media_seek` `seek_position: max(current − 30s, 0)` — **silently falls back to `media_player.media_previous_track`** when the target's `supported_features` doesn't have the `SUPPORT_SEEK` bit (2) set | Error Mode |
+| `Media Seek Forward` | `media_player` (most-recently-active) | `media_player.media_seek` `seek_position: current + 30s` — **silently falls back to `media_player.media_next_track`** when the target lacks `SUPPORT_SEEK` (2) | Error Mode |
 | `Volume Up` | `media_player` (most-recently-active) | `media_player.volume_set` w/ `volume_level: min(current + 0.05, 1.0)` (5% step, single target) — **stepping** (see below) | Error Mode |
 | `Volume Down` | `media_player` (most-recently-active) | `media_player.volume_set` w/ `volume_level: max(current − 0.05, 0.0)` (5% step, single target) — **stepping** | Error Mode |
 | `Lights On` | `light` | `light.turn_on` | `light.toggle` |
@@ -284,7 +284,7 @@ The selection algorithm runs once per call against `final_targets` (after Provid
 
 Because the algorithm uses `last_changed`, "most recently active" survives the player going idle: if music played on the kitchen speaker an hour ago and on the office speaker five minutes ago and nothing is playing now, a `Volume Up` press in the kitchen still routes to the kitchen speaker because that's the one with the most recent state transition inside the kitchen's scope. It only crosses over when the office speaker becomes the most-recent across the *resolved scope's* media-player set.
 
-This is also what makes the seek-fallback behaviour useful: the seek check inspects exactly one entity's `supported_features` bitmask. If `SUPPORT_SEEK` (1024 / `0x400`) is clear — common on Music Assistant queues, Snapcast, and some Squeezebox/streaming surfaces — the script silently dispatches `media_player.media_previous_track` (back) or `media_player.media_next_track` (forward) against the same selected target instead. No log line is emitted, because falling back to track skip is the desired behaviour on those integrations.
+This is also what makes the seek-fallback behaviour useful: the seek check inspects exactly one entity's `supported_features` bitmask. If `SUPPORT_SEEK` (2 / `MediaPlayerEntityFeature.SEEK`) is clear — common on Music Assistant queues, Snapcast, and some Squeezebox/streaming surfaces — the script silently dispatches `media_player.media_previous_track` (back) or `media_player.media_next_track` (forward) against the same selected target instead. No log line is emitted, because falling back to track skip is the desired behaviour on those integrations.
 
 Lights, fans, and `Ads` / `Night` features are unaffected — they still target the full `final_targets` set.
 
@@ -540,7 +540,7 @@ Area <button_feature_name> Arg feature: leaders.current_value
 ```
 
 ### Labeled Feature Sleep Timeout
-`script.labeled_feature_sleep_timeout` is a composite-action feature that gradually fades media volume, mutes, holds the playback position with seek-back ticks, then unmutes and restores the original volume — typically used to wind down audio at night without abruptly cutting it off.
+`script.labeled_feature_sleep_timeout` is a composite-action feature that gradually fades media volume, mutes, holds silently, then restores the original volume and pauses — typically used to wind down audio at night without abruptly cutting it off.
 
 It composes with the rest of the system via the standard Leader/Follower dispatch loop. Unlike the per-button mapping scripts it carries no per-event mapping; it's a single resumable side-effect-ful sequence wrapped in `mode: restart`. Cancellation is handled **in-script** — there is no companion automation. Restarting the script during a fade re-evaluates the gate and either restarts the fade or cancel-restores.
 
@@ -582,7 +582,7 @@ Then the gate decides what happens next:
   3. Wait 1 minute
   4. "Mute" via `volume_set: 0` (see **Mute via volume_set: 0** below)
   5. Wait 1 minute
-  6. Seek back 30 s every 0.5 s × 20 iterations (≈ 10 s) — keeps the playback position "live" during the silent hold; **silently falls back to `media_player.media_previous_track`** when the target's `supported_features` doesn't include `SUPPORT_SEEK` (bit `0x02`) — same pattern as `Media Seek Back` in `labeled_feature_generics`
+  6. Silent hold — when the target advertises `SUPPORT_SEEK` (bit `0x02`), seek back 30 s every 0.5 s × 20 iterations (≈ 10 s), which keeps the playback position "live" during the hold. When seek is **not** supported the script simply holds (a plain delay) and does **not** substitute `media_player.media_previous_track` — see **Seek-back loop tick rate** below for why that fallback was removed here
   7. Restore the snapshot's volume (pre-pause) — lands while the player is still in its playing state, which several integrations (Music Assistant, Squeezebox, lnxlink, some MQTT players) require for the write to commit; this also "unmutes" (the `volume_set: 0` is undone here)
   8. **Pause the player** via `media_player.media_pause`, guarded — skipped when the target doesn't advertise `SUPPORT_PAUSE` (bit `0x01`); after the call the script waits up to 5 s for the state to land in `paused` / `idle` / `off` / `standby`. When pause is unsupported or the verification fails, the failure is routed through the script's `error_mode` and the optional `pause_fallback` entity is dispatched (`button.*` → `button.press`, `script.*` → `script.turn_on`; never a toggle — a toggle would resume an already-paused player). By this point we've seek-back'd well into the past, and the gate has remained `true` for the full timeout window, so the desired end-state is *silent and paused*, not silent-then-resume-mid-show
   9. Restore the snapshot's volume again (post-pause) — belt-and-suspenders so the end state is the original level regardless of which player state the integration accepts volume writes in; a harmless no-op where a paused player rejects `volume_set`
