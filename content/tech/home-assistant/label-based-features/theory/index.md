@@ -113,14 +113,14 @@ One of the limitations of blueprints are that you can only have 1 object per blu
 		- leader that triggered (optional)
 		- scope (area, floor, none) (optional)
 		- scope_id - the resolved area_id or floor_id that corresponds to the scope (optional, passed automatically by the automation)
-	- Runs **[The Dispatch Loop](/tech/home-assistant/label-based-features/dispatch-loop/)** against the follower entity's labels for the named feature. The implicit `feature` action item on a follower performs the direct entity action (`light.turn_on`, `select.select_option`, the toggle path, etc.) only when its value differs from the entity's current state.
+	- Runs **[The Dispatch Loop](/tech/home-assistant/label-based-features/custom-scripts/)** against the follower entity's labels for the named feature. The implicit `feature` action item on a follower performs the direct entity action (`light.turn_on`, `select.select_option`, the toggle path, etc.) only when its value differs from the entity's current state.
 - Labeled Feature Generics (Script)
 	- A *generic feature dispatcher* — it knows nothing about specific button devices. Given a generic feature name (e.g. `Lights Off`, `Volume Up`, `Fan On`, `Night`, …) plus a scope it resolves the right entities in the scope and runs the correct service call against them.
 	- Resolution order: explicit `(Area |Floor |)Follower: <Feature>` labels first, falling back to a per-feature default domain (e.g. `light` for `Lights Off`). Both paths honor `<scope-prefix><Feature> Exclude: True` to opt entities out.
-	- See **[Labeled Feature Generics](/tech/home-assistant/label-based-features/dispatch-loop/#labeled-feature-generics)** for the full feature catalog, the resolution algorithm, and the `toggle` modifier behavior.
+	- See **[Labeled Feature Generics](/tech/home-assistant/label-based-features/generic-features/)** for the full feature catalog, the resolution algorithm, and the `toggle` modifier behavior.
 - Per-device Button Mapping Scripts (e.g. `script.labeled_feature_somrig`, `script.labeled_feature_styrbar`, `script.labeled_feature_symfonisk`)
 	- Translate a specific button-device family's raw event names (`1_short_release`, `2_double_press`, `brightness_move_up`, `dots_1_long_press`, etc.) plus contextual state (e.g. whether media is currently playing) into one or more calls to `labeled_feature_generics`.
-	- One mapping script per button-device family. See **[Button Mapping Scripts](/tech/home-assistant/label-based-features/dispatch-loop/#button-mapping-scripts)**.
+	- One mapping script per button-device family. See **[Button Mapping Scripts](/tech/home-assistant/label-based-features/button-label-mapping/)**.
 - Labeled Feature Areas (Automation)
 	- Diffs the `label_map` attribute on `sensor.labeled_feature_areas_state` and dispatches creates / deletes to `script.labeled_feature_area`.
 	- Triggers on both `state` (`attribute: label_map`) and `homeassistant.start`. The start trigger re-publishes every current expected discovery payload so MQTT discovery survives a HA restart (idempotent because the discovery topics are retained).

@@ -185,8 +185,8 @@ labels), `Provides: Fan` (replaces 4 `Fan *` follower labels), etc.
 When `Provides:` lives on an area, it triggers the **Area Based Features**
 stack (see that section below for full details).
 
-The full set of area-context `Provides` labels is documented in the
-**Area Based Features → Label catalog** section below. In short:
+The full set of area-context `Provides` labels is documented on the
+**[Area Label Mapping](/tech/home-assistant/label-based-features/area-label-mapping/)** page. In short:
 
 ```
 (Area |Floor |)Provides: <FeatureName>                # create the feature
@@ -232,7 +232,7 @@ Most of them apply to both leaders and followers with slightly different functio
 
 
 ### Shared label functions (Leaders and Followers)
-Most labels below apply to both leaders and followers with the same shape; rows that are leader-only or follower-only are flagged in the Notes column. **Scripts, Features, Args, and the Tag mechanic** are described in their own section under "Running Custom Scripts, Automations, and Scenes" → **The Dispatch Loop** below; this table is just the gate/filter labels.
+Most labels below apply to both leaders and followers with the same shape; rows that are leader-only or follower-only are flagged in the Notes column. **Scripts, Features, Args, and the Tag mechanic** are described in their own section under "Custom Scripts, Automations, and Scenes" → **The Dispatch Loop** below; this table is just the gate/filter labels.
 
 | Label Function           | Value / Arg                                         | Function                                                                                                                                                                                                                                                                | Notes                                                                                                                                                                                           |
 | ------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -263,7 +263,7 @@ If neither rule fits the leader's state model (e.g. a `sensor` whose value is a 
 
 
 ## Automation Labels
-Labels can be used to change the way the automation runs too! Currently `Error Mode` and `Script Call Mode` are supported.
+Labels can be used to change the way the automation runs too! Currently `Error Mode` is supported directly on the automation; the related `Script Call Mode` (Blocking/NonBlocking) labels are documented on the [Global Features](/tech/home-assistant/label-based-features/global-features/) page.
 
 ### Error Mode (on the automation)
 
@@ -272,27 +272,6 @@ Error Mode: (Silent|Log|Alert|Stop)
 ```
 
 applied to the Labeled Leader Automation sets the default Error Mode. It is overridden by Error Mode labels on a Feature at the Leader level.
-
-### Script Call Mode (on `sensor.labeled_features_state`)
-
-```
-(Area |Floor |)FEATURE_NAME Script Call Mode: (Blocking|NonBlocking)
-Script Call Mode: (Blocking|NonBlocking)
-```
-
-Controls whether the leader automation **awaits** the `script.*` action items it dispatches.
-
-- **Blocking** (default) — the `script.*` ref is invoked directly. The leader automation's outer `for_each` iteration awaits the script's completion before moving on. This preserves the historical behavior and is the right choice when downstream work depends on the script having finished.
-- **NonBlocking** — the script is invoked via `script.turn_on`, which fire-and-forgets when the target script's mode is `parallel` or `restart`. Required for long-running scripts (e.g. `labeled_feature_sleep_timeout`'s 15-minute fade) so they don't block the leader automation's queued iteration and stall every other feature dispatch for the duration of the script.
-
-Labels live on the `sensor.labeled_features_state` entity (not the leader entity, not the automation). The resolver tries each prefix in turn and uses the first match found:
-
-1. `<scope_prefix><F> Script Call Mode: <X>` — per-feature, scoped (`Area Sleep Timer Script Call Mode: NonBlocking`)
-2. `<F> Script Call Mode: <X>` — per-feature, unscoped (`Sleep Timer Script Call Mode: NonBlocking`)
-3. `Script Call Mode: <X>` — sensor-wide default
-4. Hardcoded fallback: `Blocking`
-
-The same resolver runs on `script.labeled_feature_follower`, so cross-feature script dispatches from followers honor the same mode. `automation.*` and `scene.*` refs are unaffected — they're always invoked directly (the underlying actions are already fire-and-forget on the trigger side). Safe only for scripts whose `mode:` is `parallel` or `restart`; `single`/`queued` scripts still block via `script.turn_on`.
 
 
 > [!NOTE] Implementation Note

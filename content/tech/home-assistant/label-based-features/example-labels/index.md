@@ -1,7 +1,7 @@
 ---
 title: All Example Labels
 type: docs
-weight: 70
+weight: 140
 author_reviewed: false
 editor_reviewed: false
 ---

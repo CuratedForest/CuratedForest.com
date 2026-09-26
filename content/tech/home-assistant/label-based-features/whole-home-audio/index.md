@@ -1,7 +1,7 @@
 ---
-title: Audio Modes
+title: Whole Home Audio
 type: docs
-weight: 50
+weight: 110
 author_reviewed: false
 editor_reviewed: false
 ---
@@ -66,5 +66,13 @@ Steps
 	
 sensor.audio_mood should consist of all playlists in lms... Or maybe a folder?
 
+
+## Loud Sensor 
+ A typical Leader/Follower 
+ Follower On: 75
+ Follower Off: 50
+But what if multiple follower! Actually needs to be:
+Loud Follower On: 75
+Load Follower Off: 50
 
 {{< examples title="Example labels" >}}

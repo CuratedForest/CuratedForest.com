@@ -1,19 +1,12 @@
 ---
-title: Loud Sensor & Ad detection
+title: Audio Based Ad Detection
 type: docs
-weight: 60
+weight: 130
+draft: true
 author_reviewed: false
 editor_reviewed: false
 ---
 
-
-## Loud Sensor 
- A typical Leader/Follower 
- Follower On: 75
- Follower Off: 50
-But what if multiple follower! Actually needs to be:
-Loud Follower On: 75
-Load Follower Off: 50
 ## Ad detection
 Binary sensor Ad Leader
 Media Player Follower
