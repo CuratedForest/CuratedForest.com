@@ -1,7 +1,7 @@
 ---
 title: Sleep Timeout & Rewind
 type: docs
-weight: 120
+weight: 100
 author_reviewed: false
 editor_reviewed: false
 ---

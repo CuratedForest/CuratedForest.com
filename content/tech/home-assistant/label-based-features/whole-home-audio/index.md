@@ -1,7 +1,7 @@
 ---
 title: Whole Home Audio
 type: docs
-weight: 110
+weight: 90
 author_reviewed: false
 editor_reviewed: false
 ---

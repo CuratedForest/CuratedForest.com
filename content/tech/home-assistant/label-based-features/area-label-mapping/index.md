@@ -1,7 +1,7 @@
 ---
 title: Area Label Mapping
 type: docs
-weight: 100
+weight: 80
 author_reviewed: false
 editor_reviewed: false
 ---

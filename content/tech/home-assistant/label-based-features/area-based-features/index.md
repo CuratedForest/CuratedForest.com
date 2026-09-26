@@ -1,7 +1,7 @@
 ---
 title: Area Based Features
 type: docs
-weight: 90
+weight: 70
 author_reviewed: false
 editor_reviewed: false
 ---

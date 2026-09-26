@@ -153,12 +153,20 @@ Resolution rules:
 2. The first segment names a top-level attribute on `sensor.labeled_features_state`. The remaining dot-separated segments walk into that attribute's nested dicts. An empty segment (`..`) is a literal empty-string key — used for `global` scope's `''` scope_id (see `features.Night.global..enabled`).
 3. Special case for `leaders`. If the first path segment is not a key already present in the `leaders` dict (i.e. it's not an entity_id like `binary_sensor.front_door`), the parser splices the triggering leader's entity_id in as the first key. So `leaders.current_value` resolves to `leaders[<triggering_leader>].current_value` without having to bake the entity_id into the label.
 
+## Best Practices
+When just labels, it's pretty hard to stray from the intended use. With scripts that's a whole different story. Users are welcome to go about scripts anyway they wish (I'm curious to see the possibilities!), but this is a list of practices I try to adhere to when working with scripts.
+
+> [!NOTE] Best Practice
+> The script should aim to check the current state and bring it into alignment with what's desired rather than blindly turning things on or off.
+
+> [!NOTE] Best Practice
+> Prefer tags over relying on label name to imply order. Even if you only have one script today, giving it a tag (`Screen Script Main: script.foo`) makes it explicit how it'll sort relative to anything added later. The exception is the simplest "just one default" case — leaving the tag off is fine when there really is only one.
+
 ## Related pages
 
 - [Generic Features](/tech/home-assistant/label-based-features/generic-features/) — the generic feature dispatcher that the button stack calls into.
 - [Global Features](/tech/home-assistant/label-based-features/global-features/) — error handling tiers and blocking/nonblocking script dispatch.
-- [Best Practices](/tech/home-assistant/label-based-features/best-practices/) — conventions for working with scripts.
-- [Button Based Features](/tech/home-assistant/label-based-features/button-based-features/) — button-driven features built on this dispatch model.
+- [Button Label Mapping](/tech/home-assistant/label-based-features/button-label-mapping/) — button-driven features built on this dispatch model.
 - [Sleep Timeout & Rewind](/tech/home-assistant/label-based-features/sleep-timeout-rewind/) — a long-running composite feature dispatched through this loop.
 
 {{< examples title="Example labels" >}}

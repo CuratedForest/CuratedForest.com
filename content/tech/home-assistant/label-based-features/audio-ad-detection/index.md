@@ -1,7 +1,7 @@
 ---
 title: Audio Based Ad Detection
 type: docs
-weight: 130
+weight: 110
 draft: true
 author_reviewed: false
 editor_reviewed: false

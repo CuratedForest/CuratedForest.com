@@ -20,8 +20,6 @@ or jump to whichever part you need:
 {{< button "generic-features/" "Generic Features" "mb-1" >}}
 {{< button "global-features/" "Global Features" "mb-1" >}}
 {{< button "custom-scripts/" "Custom Scripts, Automations, and Scenes" "mb-1" >}}
-{{< button "best-practices/" "Best Practices" "mb-1" >}}
-{{< button "button-based-features/" "Button Based Features" "mb-1" >}}
 {{< button "button-label-mapping/" "Button Label Mapping" "mb-1" >}}
 {{< button "area-based-features/" "Area Based Features" "mb-1" >}}
 {{< button "area-label-mapping/" "Area Label Mapping" "mb-1" >}}
