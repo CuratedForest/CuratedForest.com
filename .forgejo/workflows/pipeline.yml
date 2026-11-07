@@ -1,0 +1,179 @@
+# pipeline.yml — the one CuratedForest.com workflow (ticket cf-11; owner
+# site-review round 3 combined deploy.yml + sync.yml, and moved IMMICH_URL
+# into a Forgejo repo variable).
+#
+# One workflow, two event-gated jobs:
+# - sync   (schedule / workflow_dispatch only): imports Immich album
+#   derivatives into the site and publishes the single immich-sync PR.
+# - deploy (push / pull_request only): builds + delivers — merge -> main =
+#   prod curatedforest.com (plain build, --prod); PR -> main = farm
+#   curatedforest.farm (drafts, -D; stable-URL last-PR-wins).
+#
+# Reviewer notes:
+# - Cadence is DAILY at 06:00 UTC = the owner's local (Denver) midnight —
+#   Forgejo cron is UTC with no DST, so it is exact midnight Nov–Mar (MST)
+#   and 11 PM in summer (MDT). One missed schedule means one stale day and
+#   there is no catch-up or standing schedule watchdog: coverage is the
+#   commit history + Immich webhooks, and workflow_dispatch (albums / force
+#   inputs) is the manual override.
+# - Where a target page's authored gallery calls would not include the
+#   synced files, the sync tool extends that page with ONE machine-marked
+#   gallery call of its own (owner N2; idempotent, authored content is
+#   never rewritten). That gallery edit is part of the sync run's commit
+#   and is reviewed in the SAME PR, together with its farm preview.
+# - immich-hugo-publish force-pushes the bot-owned immich-sync branch: the
+#   branch is an ephemeral single-commit batch and the documented
+#   force-push exemption (owner answer 4), never a human branch. One open
+#   PR per batch: the tool creates-or-updates on head=immich-sync.
+# - The farm is ONE review slot: the deploy concurrency queues PR runs and
+#   cancels none, so the LAST queued PR is the one that deploys last —
+#   last PR wins by construction.
+# - Explicit hugo build + netlify digest deploy (--no-build): the runner is
+#   the only build path, netlify.toml stays in the repo vestigially, and no
+#   PR run ever writes main.
+# - Secrets and the one variable are referenced by name only; all six are
+#   seeded ONE-SHOT, manually (plan user action 8): the five repo secrets
+#   IMMICH_API_KEY, NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID,
+#   NETLIFY_SITE_ID_FARM, FORGEJO_SYNC_PAT from the hugo-build-* Bitwarden
+#   items, plus the repo variable IMMICH_URL (Settings -> Actions
+#   variables; non-secret, no masking) set per the runner that serves this
+#   repo — the gpu value was settled by the cf-88 reachability probe as
+#   https://immich.spencerslab.com (mesh host, no SSO in path, 0/110 DNS
+#   flakes); the dev in-cluster view was the pre-runner placeholder.
+#   Rotating any of them = one settings edit, no repo commit.
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      albums:
+        type: string
+        required: false
+        description: "comma-separated album names overriding sync-albums.yaml"
+      force:
+        type: boolean
+        default: false
+
+jobs:
+  sync:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: cf-host
+    timeout-minutes: 30
+    concurrency:
+      # One sync at a time; queued runs finish in order (last write wins the
+      # single immich-sync PR, same as the farm slot in the deploy job).
+      group: immich-sync
+      cancel-in-progress: false
+    env:
+      # The runner's view of Immich, as a Forgejo repo VARIABLE (Settings ->
+      # Actions variables; non-secret, no masking) set per the runner that
+      # serves this repo: the gpu value was settled by the cf-88
+      # reachability probe as https://immich.spencerslab.com (mesh host, no
+      # SSO in path, 0/110 DNS flakes); the dev in-cluster view was the
+      # pre-runner placeholder. Rotating the URL = one settings edit, no
+      # repo commit.
+      IMMICH_URL: ${{ vars.IMMICH_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Pointers are enough: sync's existence checks never decode, and
+          # new files commit back through the LFS filter installed below.
+          fetch-depth: 1
+          lfs: false
+
+      - name: Install the local LFS filters
+        run: git lfs install --local
+
+      - name: Run the Immich album sync (immich-hugo-sync)
+        id: sync
+        env:
+          IMMICH_API_KEY: ${{ secrets.IMMICH_API_KEY }}
+          SITE_DIR: ${{ github.workspace }}
+          ALBUMS_FILE: ${{ github.workspace }}/sync-albums.yaml
+          ALBUMS: ${{ inputs.albums }}
+          FORCE: ${{ inputs.force }}
+          STATE_DIR: /data/state
+          OUTPUT_FLAG: /tmp/immich-hugo-sync.flag
+        run: |
+          set -eu
+          immich-hugo-sync > /tmp/immich-hugo-sync.log 2>&1 || {
+            cat /tmp/immich-hugo-sync.log >&2
+            exit 1
+          }
+          cat /tmp/immich-hugo-sync.log
+          summary="$(grep '^SYNC_RESULT' /tmp/immich-hugo-sync.log | tail -n 1)"
+          printf 'summary=%s\n' "$summary" >> "$GITHUB_OUTPUT"
+          if [ "$(cat "$OUTPUT_FLAG")" = "changed" ]; then
+            printf 'changed=yes\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'changed=no\n' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish the batch as the single immich-sync PR
+        if: steps.sync.outputs.changed == 'yes'
+        env:
+          SITE_DIR: ${{ github.workspace }}
+          # Bot-owned ephemeral branch: each run rewrites it as one commit
+          # batch, so the open PR always shows exactly main vs that batch.
+          BRANCH: immich-sync
+          FORGEJO_URL: https://git.spencerslab.com
+          # owner/name — the owner is the Forgejo ORG (org-scoped runner
+          # registration, answer 6), not a personal account.
+          FORGEJO_REPO: CuratedForest/CuratedForest.com
+          # PAT, not the automatic FORGEJO_TOKEN: token-authored PRs are
+          # anti-recursion suppressed and would never fire the farm deploy.
+          FORGEJO_PAT: ${{ secrets.FORGEJO_SYNC_PAT }}
+          SUMMARY: ${{ steps.sync.outputs.summary }}
+          GIT_IDENTITY_NAME: immich-sync
+          GIT_IDENTITY_EMAIL: immich-sync@curatedforest.com
+        run: immich-hugo-publish
+
+      - name: No changes
+        if: steps.sync.outputs.changed != 'yes'
+        run: echo "no changes — nothing to publish this run"
+
+  deploy:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: cf-host
+    timeout-minutes: 30
+    concurrency:
+      group: ${{ github.event_name }}-deploy
+      cancel-in-progress: false
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      NETLIFY_SITE_ID_FARM: ${{ secrets.NETLIFY_SITE_ID_FARM }}
+      # /data is the runner PVC: processed images survive between deploys
+      # instead of every build re-decoding every original twice (320+1600).
+      HUGO_CACHEDIR: /data/hugo-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # enableGitInfo in hugo.yaml feeds .Lastmod/.GitInfo from real
+          # history — a shallow clone would move the drafts/recent rollups.
+          fetch-depth: 0
+          # Real bytes: the gallery shortcode's .Resize fails on the
+          # 130-byte LFS pointer files a non-lfs checkout leaves behind.
+          lfs: true
+
+      - name: Prod — build and deploy curatedforest.com (merge -> main)
+        if: github.event_name == 'push'
+        run: |
+          hugo --gc --minify -b https://curatedforest.com
+          netlify deploy --prod --no-build --dir public --site $NETLIFY_SITE_ID --message "deploy $(git rev-parse --short HEAD)"
+
+      - name: Farm — build and deploy curatedforest.farm (PR -> main)
+        if: github.event_name == 'pull_request'
+        run: |
+          hugo -D --gc --minify -b https://curatedforest.farm
+          # --prod on both legs: curatedforest.farm is a real site (the
+          # drafts/review surface), not a Netlify draft deploy — only a prod
+          # deploy of the -D build keeps its stable URL current.
+          netlify deploy --prod --no-build --dir public --site $NETLIFY_SITE_ID_FARM --message "preview $(git rev-parse --short HEAD)"

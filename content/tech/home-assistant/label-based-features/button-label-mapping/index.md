@@ -59,27 +59,27 @@ Maps the IKEA Somrig (and other 2-button) device events into generic feature cal
 | `2_short_release` | `Media Pause` | `Media Play` |
 | `1_double_press` | `Media Seek Back` | `Fan On` (with `toggle: true`) |
 | `2_double_press` | `Media Seek Forward` | `Night` |
-| `1_long_press` | `Volume Up` | `Lights Up` |
+| `1_long_press` | `Volume Up` | `Media Input` (with `toggle: true`) |
 | `2_long_press` | `Volume Down` | `Ads` |
 
 Only the canonical "user did the thing" events — `*_short_release`, `*_double_press`, and `*_long_press` — are tracked. All other event variants from the device (`*_initial_press`, `*_long_release`, etc.) are deliberately ignored.
 
-The `1_double_press` Not-Playing branch always calls `labeled_feature_generics` with `toggle: true` so the fan flips state regardless of the caller-passed toggle value. Every other branch passes through the incoming `toggle` value unchanged (so a `Toggle: True` label on the button entity itself is still honored everywhere it makes sense).
+The `1_double_press` Not-Playing branch (`Fan On`) and the `1_long_press` Not-Playing branch (`Media Input`) always call `labeled_feature_generics` with `toggle: true` so the target flips state regardless of the caller-passed toggle value. Every other branch passes through the incoming `toggle` value unchanged (so a `Toggle: True` label on the button entity itself is still honored everywhere it makes sense).
 
-**Long-press repeat behavior:** the three *stepping* long-press branches — `1_long_press` Playing (`Volume Up`), `1_long_press` Not Playing (`Lights Up`), and `2_long_press` Playing (`Volume Down`) — dispatch the matching generic feature exactly once each, passing `leader_entity_id` through. The repeat-while-held loop lives in `labeled_feature_generics` (see [Stepping / hold loop](/tech/home-assistant/label-based-features/generic-features/)), so somrig does not need its own loop — it just forwards `leader_entity_id` and the generic dispatcher takes care of holding the action open until the button is released. The `2_long_press` Not-Playing branch dispatches `Ads` as a toggle, which is not a stepping feature and runs once.
+**Long-press repeat behavior:** the two *stepping* long-press branches — `1_long_press` Playing (`Volume Up`) and `2_long_press` Playing (`Volume Down`) — dispatch the matching generic feature exactly once each, passing `leader_entity_id` through. The repeat-while-held loop lives in `labeled_feature_generics` (see [Stepping / hold loop](/tech/home-assistant/label-based-features/generic-features/)), so somrig does not need its own loop — it just forwards `leader_entity_id` and the generic dispatcher takes care of holding the action open until the button is released. The Not-Playing long-press branches are not stepping features and run once: `1_long_press` Not-Playing dispatches `Media Input` as a toggle that fires once, exactly like the `2_long_press` Not-Playing `Ads` toggle. `Media Input` is user-defined (no `feature_meta` entry) and resolves via `(Area |Floor |)Follower: Media Input` labels, like `Screen`/`TV Input` on symfonisk.
 
 `Lights Off` is the one feature the somrig script does not dispatch at the caller's scope: both the Playing and Not-Playing `1_short_release` branches forward `scope: floor` (with `scope_id` set to the leader's resolved floor). This is intentional — a single short-press on any button in the house should clear every light on that floor, not just the area the button happens to live in. Every other generic feature dispatched from somrig uses the scope passed in by the leader automation. Exclude on the leader's feature (`<scope-prefix><leader_feature> Exclude: True`) still applies to the floor-scoped `Lights Off` call because `exclude_feature` is forwarded independently of `scope` / `scope_id`.
 
 ## `script.labeled_feature_styrbar`
 Maps the IKEA STYRBAR (4-button + dimmer wheel) device events into generic feature calls. STYRBAR produces these events: `on`, `off`, `brightness_move_up`, `brightness_move_down`, `brightness_stop`, `arrow_left_click`, `arrow_left_hold`, `arrow_left_release`, `arrow_right_click`, `arrow_right_hold`, `arrow_right_release`.
 
-The initial implementation is **lights-only**. The four `arrow_*` events are reserved for future expansion (likely Media Previous / Media Next / Media Seek when playing, or area-feature toggles when not) and currently dispatch nothing — they are present as no-op `choose:` branches with a `# TODO` marker rather than absent, so the script does not raise Error Mode when STYRBAR fires them.
+The arrow events are implemented: `arrow_left_click` toggles house-wide night mode (generic `Night` at global scope, forced `toggle: true` — mirrors symfonisk `dots_2_double_press`), `arrow_left_hold` turns off the area's lights, and the right arrow dispatches the user-defined label-only features `Eating` (area scope) on click and `Bright` (floor scope) on hold. `Eating` and `Bright` have no `feature_meta` entries — they resolve entirely via `(Area |Floor |)Follower: Eating` / `(Area |Floor |)Follower: Bright` labels on the target entities.
 
 The `*_release` and `brightness_stop` events are deliberately not represented at all. The hold loop inside `labeled_feature_generics` already exits on the leader's state change (see [Stepping / hold loop](/tech/home-assistant/label-based-features/generic-features/)), so the explicit "the user just let go" event isn't needed by this script.
 
 **Inputs:** identical to `labeled_feature_somrig` (`feature`, `leader_feature`, `scope`, `scope_id`, `follower_entity_id`, `leader_entity_id`, `leader_enabled`, `toggle`, `error_mode`). All standard pass-through fields are forwarded on every downstream `labeled_feature_generics` call. `leader_feature` is forwarded as `exclude_feature` on every dispatched call, exactly as in somrig, so `(Area |Floor |)<leader_feature> Exclude: True` on an entity opts it out of every action this script can dispatch.
 
-**Event → generic-feature mapping (all area-scoped):**
+**Event → generic-feature mapping (scopes mixed — area default; Night global; Bright floor):**
 
 | Event | Action |
 |---|---|
@@ -88,13 +88,13 @@ The `*_release` and `brightness_stop` events are deliberately not represented at
 | `brightness_move_up` | `Lights Up` — forwards `leader_entity_id`, so generics runs the hold loop until the wheel stops moving |
 | `brightness_move_down` | `Lights Down` — hold loop |
 | `brightness_stop` | ignored (loop exits on state change) |
-| `arrow_left_click` | TODO — no-op stub |
-| `arrow_left_hold` | TODO — no-op stub |
-| `arrow_right_click` | TODO — no-op stub |
-| `arrow_right_hold` | TODO — no-op stub |
+| `arrow_left_click` | `Night` with `toggle: true`, `scope: none` (global — toggles house-wide night mode, mirrors symfonisk `dots_2_double_press`) |
+| `arrow_left_hold` | `Lights Off` (one-shot, area scope) |
+| `arrow_right_click` | `Eating` (area scope, label-only user feature) |
+| `arrow_right_hold` | `Bright` (floor scope resolved from leader/follower via `floor_areas()`, label-only user feature — same floor-wide `Bright` as symfonisk `dots_1_long_press`) |
 | `arrow_left_release`, `arrow_right_release`, all `*_initial_press` | not represented; falls through silently |
 
-Because the script is lights-only it does not compute `media_playing` — the prologue is reduced from the full somrig version (which still has to inspect every media player in the scope for the volume branches) to just normalized inputs.
+The script still does not compute `media_playing` — it has no media-dependent branches — but the prologue now also resolves the leader's floor id (mirroring the symfonisk prologue) so the floor-scoped `Bright` branch has a `scope_id` to dispatch with.
 
 **Wiring** is identical to somrig — replace `script.labeled_feature_somrig` with `script.labeled_feature_styrbar` in the label set on the button entity:
 

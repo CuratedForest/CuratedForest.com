@@ -40,6 +40,16 @@ markup:
 # `robots.txt` at static/robots.txt does the primary heavy lifting.
 disableKinds:
   - sitemap
+# The label-based-features section doubles as the home of the
+# `labeled-features` agent skill: SKILL.md is the skill entry point and
+# production-objects.md is its agent-facing companion (machine paths,
+# legacy inventory). Coding agents read them from this folder; they are
+# NOT site content and must never publish — not even as drafts on the
+# curatedforest.farm deploy. Keep both names here as long as they live
+# in content/.
+ignoreFiles:
+  - "label-based-features/SKILL\\.md$"
+  - "label-based-features/production-objects\\.md$"
 params:
 
   # The site is dark-themed only. enableDarkMode flips the <html class>
