@@ -38,7 +38,7 @@
 #   wrong:
 #   * secrets (Settings -> Actions secrets), five:
 #     IMMICH_API_KEY, NETLIFY_AUTH_TOKEN, NETLIFY_ID_PROD,
-#     NETLIFY_ID_DEV, SYNC_PAT
+#     NETLIFY_ID_DEV, SYNC_TOKEN
 #   * vars (Settings -> Actions variables), four:
 #     IMMICH_URL (the runner's view of the Immich server),
 #     NETLIFY_URL_PROD + NETLIFY_URL_DEV (the full https base URLs hugo -b
@@ -137,7 +137,7 @@ jobs:
           FORGEJO_REPO: ${{ github.repository }}
           # PAT, not the automatic FORGEJO_TOKEN: token-authored PRs are
           # anti-recursion suppressed and would never fire the DEV deploy.
-          FORGEJO_PAT: ${{ secrets.SYNC_PAT }}
+          FORGEJO_PAT: ${{ secrets.SYNC_TOKEN }}
           SUMMARY: ${{ steps.sync.outputs.summary }}
           GIT_IDENTITY_NAME: immich-sync
           GIT_IDENTITY_EMAIL: ${{ vars.GIT_IDENTITY_EMAIL }}
